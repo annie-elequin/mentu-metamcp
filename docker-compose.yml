@@ -51,10 +51,53 @@ services:
     depends_on:
       - mentu-metamcp
 
+  # Logto: self-hosted OAuth/OIDC sign-in server for OAuth mode (see OAUTH.md).
+  # Requires LOGTO_DB_PASSWORD, LOGTO_ENDPOINT and LOGTO_ADMIN_ENDPOINT in the
+  # stack env. Port 3001 (sign-in) goes behind your public HTTPS proxy; keep
+  # port 3002 (admin console) on your LAN.
+  logto-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=logto
+      - POSTGRES_PASSWORD=${LOGTO_DB_PASSWORD:?Set LOGTO_DB_PASSWORD in the stack env (see OAUTH.md)}
+      - POSTGRES_DB=logto
+    volumes:
+      - logto-db:/var/lib/postgresql/data
+    networks:
+      - logto-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U logto -d logto"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  logto:
+    image: svhd/logto:${LOGTO_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      logto-postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "-c", "npm run cli db seed -- --swe && npm start"]
+    ports:
+      - "${LOGTO_PORT:-3001}:3001"
+      - "${LOGTO_ADMIN_PORT:-3002}:3002"
+    environment:
+      - TRUST_PROXY_HEADER=1
+      - DB_URL=postgres://logto:${LOGTO_DB_PASSWORD}@logto-postgres:5432/logto
+      - ENDPOINT=${LOGTO_ENDPOINT:?Set LOGTO_ENDPOINT, e.g. https://auth.example.com (see OAUTH.md)}
+      - ADMIN_ENDPOINT=${LOGTO_ADMIN_ENDPOINT:?Set LOGTO_ADMIN_ENDPOINT, e.g. http://nas.local:3002 (see OAUTH.md)}
+    networks:
+      - default
+      - logto-internal
+
 networks:
   default:
     name: mcp
     external: true
+  # Keeps Logto's database off the shared mcp network
+  logto-internal:
 
 volumes:
   config:
+  logto-db:

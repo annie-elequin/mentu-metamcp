@@ -119,7 +119,7 @@ Add to your MCP client config (e.g., Cursor, Claude Desktop):
 
 ### Connecting Claude (OAuth)
 
-Claude's custom connectors sign in with OAuth and can't send a fixed bearer token. MetaMCP 1.0.0 can validate OAuth tokens instead of the bearer token. See **[OAUTH.md](./OAUTH.md)** for setting that up with a self-hosted Logto server.
+Claude's custom connectors sign in with OAuth and can't send a fixed bearer token. MetaMCP 1.0.0 can validate OAuth tokens instead of the bearer token, and this stack includes a Logto sign-in server to issue them. See **[OAUTH.md](./OAUTH.md)** for setup.
 
 ## Portainer Deployment
 

@@ -27,44 +27,26 @@ Examples below use placeholders. Swap in your own domain.
 
 Anthropic's requests come from `160.79.104.0/21`, so a WAF or geo-block in front of either host can break sign-in.
 
-## 2. Run Logto
+## 2. Run Logto (bundled in this stack)
 
-Logto needs Postgres. A minimal stack, adapted from Logto's Docker docs (check [their current compose file](https://docs.logto.io/logto-oss/get-started-with-oss) before deploying):
+`docker-compose.yml` already includes Logto and its own Postgres database. The database sits on a private network, so it's off the shared `mcp` network. In the Portainer stack's environment variables, add:
 
-```yaml
-services:
-  logto-postgres:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: logto
-      POSTGRES_PASSWORD: ${LOGTO_DB_PASSWORD}
-    volumes:
-      - logto-db:/var/lib/postgresql/data
-
-  logto:
-    image: svhd/logto:latest
-    restart: unless-stopped
-    depends_on:
-      - logto-postgres
-    entrypoint: ["sh", "-c", "npm run cli db seed -- --swe && npm start"]
-    ports:
-      - "3001:3001"   # sign-in / OIDC (proxy this publicly)
-      - "3002:3002"   # admin console (LAN only)
-    environment:
-      TRUST_PROXY_HEADER: 1
-      DB_URL: postgres://logto:${LOGTO_DB_PASSWORD}@logto-postgres:5432/logto
-      ENDPOINT: https://auth.example.com
-      ADMIN_ENDPOINT: http://nas.local:3002
-
-volumes:
-  logto-db:
 ```
+LOGTO_DB_PASSWORD=<openssl rand -hex 32>
+LOGTO_ENDPOINT=https://auth.example.com
+LOGTO_ADMIN_ENDPOINT=http://nas.local:3002
+```
+
+The stack refuses to deploy until all three are set. Optional: `LOGTO_PORT` and `LOGTO_ADMIN_PORT` (host ports, defaults `3001` and `3002`) and `LOGTO_TAG` (image tag, default `latest`). The first start seeds the database, which takes a minute.
 
 In Nginx Proxy Manager, add proxy hosts with SSL:
 
-- `auth.example.com` → Logto port `3001`
-- `mcp.example.com` → MetaMCP port `8080` (proxy the whole host, so `/.well-known/...` reaches the gateway too)
+- `auth.example.com` → your NAS on Logto's sign-in port (`3001`)
+- `mcp.example.com` → your NAS on MetaMCP's port (`8080`). Proxy the whole host, so `/.well-known/...` reaches the gateway too.
+
+Don't proxy the admin console (`3002`) publicly.
+
+The gateway fetches Logto's signing keys from the public `https://auth.example.com/oidc/jwks` URL (it only accepts HTTPS JWKS URLs), so the NAS has to be able to reach its own public hostname. UniFi gateways normally handle that.
 
 ## 3. Configure Logto
 
@@ -89,7 +71,7 @@ METAMCP_AUTH_REQUIRED_SCOPES=mcp:access
 METAMCP_AUTH_SUPPORTED_SCOPES=mcp:access
 ```
 
-Redeploy the stack. No image rebuild is needed, because only environment variables changed.
+Redeploy the stack. No image rebuild is needed for MetaMCP, because only environment variables changed.
 
 Check it:
 
@@ -110,4 +92,4 @@ Check it:
 - **Sign-in works, then every call is 401:** the token's `aud` or `iss` doesn't match. `aud` must equal `METAMCP_RESOURCE_URL` byte for byte (watch for a trailing slash), and `iss` must equal `METAMCP_AUTH_ISSUER`. Decode a token at jwt.io to compare.
 - **`insufficient_scope`:** your user doesn't have the role with `mcp:access`.
 - **Other clients (Cursor, Claude Desktop config files):** they can sign in with OAuth through `npx mcp-remote https://mcp.example.com/mcp`. Add a Logto **Native** app with a `http://localhost` redirect for those.
-- **Going back to bearer mode:** clear `METAMCP_RESOURCE_URL` and `METAMCP_AUTH_ISSUER` and redeploy.
+- **Going back to bearer mode:** clear `METAMCP_RESOURCE_URL` and `METAMCP_AUTH_ISSUER` and redeploy. Logto keeps running but goes unused.
