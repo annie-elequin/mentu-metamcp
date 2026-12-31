@@ -44,6 +44,9 @@ Add the following environment variables in the **Environment variables** section
 - `UI_PORT`: Host port mapped to the config UI (default `3000`). Set this in the stack env when host port 3000 already clashes.
 - `MENTU_CONFIG_PATH`: Config volume path (default: named volume `mentu-metamcp-config`). Set to a host path for NAS/persistent storage (e.g., `/volume1/docker/mentu/config`).
 
+**Optional, OAuth mode (see [OAUTH.md](./OAUTH.md)):**
+- `METAMCP_RESOURCE_URL`, `METAMCP_AUTH_ISSUER`, `METAMCP_AUTH_JWKS_URI`, `METAMCP_AUTH_REQUIRED_SCOPES`, `METAMCP_AUTH_SUPPORTED_SCOPES`. Setting the first two switches the gateway from the bearer token to OAuth. Keep `METAMCP_HTTP_BEARER_TOKEN` set either way, because the config UI uses it.
+
 Container listen ports stay fixed (`8080` / `3000`); only the published host ports change.
 
 ### 4. Deploy Stack
