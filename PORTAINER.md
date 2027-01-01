@@ -38,11 +38,21 @@ Add the following environment variables in the **Environment variables** section
 **Required:**
 - `METAMCP_HTTP_BEARER_TOKEN`: Your generated bearer token (from step 1)
 
+- `LOGTO_DB_PASSWORD`: password for the bundled Logto database (`openssl rand -hex 32`)
+- `LOGTO_ENDPOINT`: public HTTPS URL for Logto's sign-in, e.g. `https://auth.example.com`
+- `LOGTO_ADMIN_ENDPOINT`: Logto admin console URL on your LAN, e.g. `http://nas.local:3002`
+
+The stack won't deploy until these three are set. See [OAUTH.md](./OAUTH.md).
+
 **Optional:**
+- `LOGTO_PORT` / `LOGTO_ADMIN_PORT`: host ports for Logto sign-in and admin (defaults `3001` / `3002`)
 - `METAMCP_ALLOWED_ORIGINS`: Comma-separated CORS origins (e.g., `https://example.com,https://app.example.com`)
 - `METAMCP_PORT`: Host port mapped to MetaMCP (default `8080`). Set this in the stack env when host port 8080 already clashes.
 - `UI_PORT`: Host port mapped to the config UI (default `3000`). Set this in the stack env when host port 3000 already clashes.
 - `MENTU_CONFIG_PATH`: Config volume path (default: named volume `mentu-metamcp-config`). Set to a host path for NAS/persistent storage (e.g., `/volume1/docker/mentu/config`).
+
+**Optional, OAuth mode (see [OAUTH.md](./OAUTH.md)):**
+- `METAMCP_RESOURCE_URL`, `METAMCP_AUTH_ISSUER`, `METAMCP_AUTH_JWKS_URI`, `METAMCP_AUTH_REQUIRED_SCOPES`, `METAMCP_AUTH_SUPPORTED_SCOPES`. Setting the first two switches the gateway from the bearer token to OAuth. Keep `METAMCP_HTTP_BEARER_TOKEN` set either way, because the config UI uses it.
 
 Container listen ports stay fixed (`8080` / `3000`); only the published host ports change.
 

@@ -14,12 +14,20 @@ services:
     environment:
       - METAMCP_HTTP_BEARER_TOKEN=${METAMCP_HTTP_BEARER_TOKEN}
       - METAMCP_ALLOWED_ORIGINS=${METAMCP_ALLOWED_ORIGINS:-}
+      # Optional OAuth mode (see OAUTH.md). Setting METAMCP_RESOURCE_URL and
+      # METAMCP_AUTH_ISSUER switches the gateway from the static bearer token to
+      # OAuth JWT validation. Leave both empty to keep bearer-token mode.
+      - METAMCP_RESOURCE_URL=${METAMCP_RESOURCE_URL:-}
+      - METAMCP_AUTH_ISSUER=${METAMCP_AUTH_ISSUER:-}
+      - METAMCP_AUTH_JWKS_URI=${METAMCP_AUTH_JWKS_URI:-}
+      - METAMCP_AUTH_REQUIRED_SCOPES=${METAMCP_AUTH_REQUIRED_SCOPES:-}
+      - METAMCP_AUTH_SUPPORTED_SCOPES=${METAMCP_AUTH_SUPPORTED_SCOPES:-}
     volumes:
       # Default: Docker named volume "config" (same as before).
       # Override with a host path via MENTU_CONFIG_PATH=/your/path
       - ${MENTU_CONFIG_PATH:-config}:/config
     healthcheck:
-      # /mcp is the real gateway path (no /health). Missing bearer often returns 401/405/406 — still "up".
+      # /mcp is the real gateway path. Missing bearer or OAuth token often returns 401/405/406, which still counts as "up".
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:8080/mcp', (r) => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 30s
       timeout: 10s
@@ -43,10 +51,53 @@ services:
     depends_on:
       - mentu-metamcp
 
+  # Logto: self-hosted OAuth/OIDC sign-in server for OAuth mode (see OAUTH.md).
+  # Requires LOGTO_DB_PASSWORD, LOGTO_ENDPOINT and LOGTO_ADMIN_ENDPOINT in the
+  # stack env. Port 3001 (sign-in) goes behind your public HTTPS proxy; keep
+  # port 3002 (admin console) on your LAN.
+  logto-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=logto
+      - POSTGRES_PASSWORD=${LOGTO_DB_PASSWORD:?Set LOGTO_DB_PASSWORD in the stack env (see OAUTH.md)}
+      - POSTGRES_DB=logto
+    volumes:
+      - logto-db:/var/lib/postgresql/data
+    networks:
+      - logto-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U logto -d logto"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  logto:
+    image: svhd/logto:${LOGTO_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      logto-postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "-c", "npm run cli db seed -- --swe && npm start"]
+    ports:
+      - "${LOGTO_PORT:-3001}:3001"
+      - "${LOGTO_ADMIN_PORT:-3002}:3002"
+    environment:
+      - TRUST_PROXY_HEADER=1
+      - DB_URL=postgres://logto:${LOGTO_DB_PASSWORD}@logto-postgres:5432/logto
+      - ENDPOINT=${LOGTO_ENDPOINT:?Set LOGTO_ENDPOINT, e.g. https://auth.example.com (see OAUTH.md)}
+      - ADMIN_ENDPOINT=${LOGTO_ADMIN_ENDPOINT:?Set LOGTO_ADMIN_ENDPOINT, e.g. http://nas.local:3002 (see OAUTH.md)}
+    networks:
+      - default
+      - logto-internal
+
 networks:
   default:
     name: mcp
     external: true
+  # Keeps Logto's database off the shared mcp network
+  logto-internal:
 
 volumes:
   config:
+  logto-db:
