@@ -53,9 +53,13 @@ The gateway fetches Logto's signing keys from the public `https://auth.example.c
 In the admin console:
 
 1. **Lock down sign-up:** under *Sign-in experience*, turn off self-registration, then create your own user under *User management*.
-2. **API resource:** *API resources* → *Create*. Set the **API identifier** to your exact MCP URL, for example `https://mcp.example.com/mcp`. Under *Permissions*, add `mcp:access`.
-3. **Role:** *Roles* → create a user role (for example `mcp-user`), give it the `mcp:access` permission, and assign it to your user. Only users with this role get a token the gateway accepts.
-4. **App for Claude:** *Applications* → *Create* → **Traditional web**. Add the redirect URI `https://claude.ai/api/mcp/auth_callback`. Note the **App ID** and **App secret**.
+   Admin console logins are separate from these users, even with the same username. Logto generates a random password for a new user and shows it once, so use **Reset password** on the user if you missed it.
+2. **API resource:** *API resources* → *Create*. Set the **API identifier** to your exact MCP URL, for example `https://mcp.example.com/mcp`: https, no trailing slash.
+3. **App for Claude:** *Applications* → *Create* → **Traditional web**. Add `https://claude.ai/api/mcp/auth_callback` under **Redirect URIs** (not the post sign-out field) and click **Save changes**. Note the **App ID** and the app's default **App secret**.
+
+Logto doesn't offer dynamic client registration, so every client needs an app's ID and secret. One app can serve several clients: the Traditional web app above covers claude.ai, Claude Desktop and the Claude mobile apps, and one **Native** app with `http://localhost` and `http://127.0.0.1` redirects can serve every local tool (Cursor, Claude Code, VS Code, `mcp-remote`).
+
+> **About scopes:** Claude's tokens from Logto carry no scopes, so don't require one (see step 4). Access is limited instead by the audience check (only tokens Logto issued for this exact MCP URL) and by sign-up being off (only users you created can sign in). If you later add other people to Logto, for example for single sign-on to other apps, they'll be able to use the gateway too.
 
 Your issuer is `https://auth.example.com/oidc` and your JWKS URL is `https://auth.example.com/oidc/jwks`. You can confirm both at `https://auth.example.com/oidc/.well-known/openid-configuration`.
 
@@ -67,9 +71,9 @@ In the Portainer stack's environment variables, keep `METAMCP_HTTP_BEARER_TOKEN`
 METAMCP_RESOURCE_URL=https://mcp.example.com/mcp
 METAMCP_AUTH_ISSUER=https://auth.example.com/oidc
 METAMCP_AUTH_JWKS_URI=https://auth.example.com/oidc/jwks
-METAMCP_AUTH_REQUIRED_SCOPES=mcp:access
-METAMCP_AUTH_SUPPORTED_SCOPES=mcp:access
 ```
+
+Leave `METAMCP_AUTH_REQUIRED_SCOPES` and `METAMCP_AUTH_SUPPORTED_SCOPES` empty. If you require a scope, Claude signs in fine and then every call fails with `403 insufficient_scope`, because its token has none.
 
 Redeploy the stack. No image rebuild is needed for MetaMCP, because only environment variables changed.
 
@@ -81,15 +85,25 @@ Check it:
 
 ## 5. Add the connector in Claude
 
-1. Settings → Connectors (or Plugins) → **Add custom connector**.
+1. On **claude.ai in a browser**, Settings → Connectors (or Plugins) → **Add custom connector**. Some Claude apps don't show the Advanced settings you need in step 3.
 2. URL: `https://mcp.example.com/mcp`, exactly the same string as `METAMCP_RESOURCE_URL`.
-3. Under **Advanced settings**, enter the Logto **App ID** as the OAuth Client ID and the **App secret** as the Client Secret.
+3. Under **Advanced settings**, enter the Logto **App ID** as the OAuth Client ID and the **App secret** as the Client Secret. This is required: without it, Logto has no app to sign Claude in to.
 4. Click **Connect**, sign in to Logto, and approve.
 
 ## Troubleshooting
 
+MetaMCP doesn't log rejected requests, so its container logs stay quiet when sign-in fails. Look in these places instead:
+
+- **Logto audit logs** (admin console → *Audit logs*): shows whether the login and the token exchange succeeded.
+- **Nginx Proxy Manager access logs:** in the NPM container, `grep -h "mcp.example.com" /data/logs/proxy-host-*_access.log | tail`. Requests may be logged with `http` even when clients use https (for example behind a Cloudflare tunnel). The status code and response length tell you which check failed.
+
+Common errors:
+
+- **Logto page says `redirect_uris must contain members`:** the app Claude is using has no redirect URI saved. Check that the Client ID in Claude matches the app where you added the redirect, that it's under *Redirect URIs*, and that you saved.
+- **"You signed in, but it then refused Claude's request" and a `403` of about 99 bytes:** that's `insufficient_scope`. Clear `METAMCP_AUTH_REQUIRED_SCOPES` and redeploy.
+- **`403` with a short body (`origin_not_allowed`):** a browser-based client sent an `Origin` header. Add that origin to `METAMCP_ALLOWED_ORIGINS`. Claude's connector and desktop tools don't need this.
+
 - **"Couldn't reach the MCP server" and Logto sees no traffic:** Claude couldn't find the metadata. Check step 4's metadata URL through your public hostname.
 - **Sign-in works, then every call is 401:** the token's `aud` or `iss` doesn't match. `aud` must equal `METAMCP_RESOURCE_URL` byte for byte (watch for a trailing slash), and `iss` must equal `METAMCP_AUTH_ISSUER`. Decode a token at jwt.io to compare.
-- **`insufficient_scope`:** your user doesn't have the role with `mcp:access`.
-- **Other clients (Cursor, Claude Desktop config files):** they can sign in with OAuth through `npx mcp-remote https://mcp.example.com/mcp`. Add a Logto **Native** app with a `http://localhost` redirect for those.
+- **Other clients (Cursor, Claude Desktop config files):** they can sign in with OAuth through `npx mcp-remote https://mcp.example.com/mcp`. Add one Logto **Native** app with `http://localhost` and `http://127.0.0.1` redirects for all of them.
 - **Going back to bearer mode:** clear `METAMCP_RESOURCE_URL` and `METAMCP_AUTH_ISSUER` and redeploy. Logto keeps running but goes unused.
