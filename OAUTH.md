@@ -95,7 +95,7 @@ Check it:
 MetaMCP doesn't log rejected requests, so its container logs stay quiet when sign-in fails. Look in these places instead:
 
 - **Logto audit logs** (admin console → *Audit logs*): shows whether the login and the token exchange succeeded.
-- **Nginx Proxy Manager access logs:** in the NPM container, `grep -h "anniemcp.example.com" /data/logs/proxy-host-*_access.log | tail`. Requests may be logged with `http` even when clients use https (for example behind a Cloudflare tunnel). The status code and response length tell you which check failed.
+- **Nginx Proxy Manager access logs:** in the NPM container, `grep -h "mcp.example.com" /data/logs/proxy-host-*_access.log | tail`. Requests may be logged with `http` even when clients use https (for example behind a Cloudflare tunnel). The status code and response length tell you which check failed.
 
 Common errors:
 
